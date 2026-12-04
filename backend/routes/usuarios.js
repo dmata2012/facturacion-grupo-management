@@ -9,7 +9,6 @@ const { normalizarRol } = require('./auth');
 // consultan en fac_perfiles para que un perfil creado desde la pantalla de
 // permisos sea asignable de inmediato, sin tocar este archivo.
 const ROLES_BASE = ['admin','gerente','capturista','tesoreria','tesoreria_consulta','checador','lectura'];
-const ROLES_VALIDOS = ROLES_BASE;
 
 async function rolesPermitidos() {
   try {
@@ -39,15 +38,30 @@ async function rolesPermitidos() {
 
 // Corrección única de roles guardados con variantes ('Gerencia', 'GERENTE', 'Tesorería'…),
 // que dejaban al usuario sin permisos porque no coincidían con requireRol() ni con los PAGES_*.
+//
+// Se compara contra los perfiles REALES, no contra ROLES_BASE: un perfil creado
+// desde la pantalla de permisos ('colaborador' entre ellos) es un rol legítimo y
+// aquí salía marcado como inválido, avisando de gente que en realidad entraba y
+// trabajaba sin problema. El ruido no era inocuo: tapaba el aviso de un rol de
+// verdad mal escrito, que es justo lo que esta revisión existe para cazar.
 (async () => {
   try {
+    // La tabla de perfiles la siembra permisos.js en su propio arranque, y ese
+    // módulo se carga después que este. Si todavía no está lista no se puede
+    // saber qué rol es válido, así que no se toca nada ni se avisa: con una
+    // lista incompleta, normalizar también se equivocaría. Esto corre en cada
+    // arranque, de modo que el siguiente reinicio hace la revisión completa.
+    const perfiles = await query(`SELECT clave FROM fac_perfiles WHERE activo`);
+    if (!perfiles.rows.length) return;
+    const validos = new Set([...ROLES_BASE, ...perfiles.rows.map(x => x.clave)]);
+
     const r = await query(`SELECT id, nombre, rol FROM fac_usuarios`);
     for (const u of r.rows) {
       const norm = normalizarRol(u.rol);
-      if (norm !== u.rol && ROLES_VALIDOS.includes(norm)) {
+      if (norm !== u.rol && validos.has(norm)) {
         await query(`UPDATE fac_usuarios SET rol=$1 WHERE id=$2`, [norm, u.id]);
         console.log(`✔ Rol normalizado: ${u.nombre} "${u.rol}" → "${norm}"`);
-      } else if (!ROLES_VALIDOS.includes(norm)) {
+      } else if (!validos.has(norm)) {
         console.warn(`⚠ Usuario "${u.nombre}" tiene el rol inválido "${u.rol}" — revísalo en Usuarios.`);
       }
     }
