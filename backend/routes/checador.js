@@ -22,6 +22,37 @@ const editarAsistencia = permiso('asistencia', NIVEL.EDITAR);
 
 router.use(verificarToken);
 
+// GET /api/checador/exportar-historial/:empleado_id — archivo para pasar a un
+// colaborador al sistema ChecaGM (RH multiempresa): sus datos, todas sus
+// checadas y sus incidencias. Solo lectura; no cambia nada aquí. Sin fotos.
+router.get('/exportar-historial/:empleado_id', requireRol('admin'), async (req, res) => {
+  try {
+    // to_jsonb deja fechas y horas como texto ('2026-01-31', '09:00:00'): sin corrimientos de zona
+    const e = await query(`SELECT to_jsonb(e) AS j FROM fac_empleados e WHERE id=$1`, [req.params.empleado_id]);
+    if (!e.rows.length) return res.status(404).json({ error: 'Empleado no encontrado.' });
+    const CAMPOS = ['numero_colaborador', 'nombre', 'puesto', 'departamento', 'fecha_ingreso', 'fecha_nacimiento',
+      'telefono', 'email', 'pin_checador', 'hora_entrada_esperada', 'hora_salida_esperada', 'dias_descanso',
+      'horario_semanal', 'tolerancia_min', 'checa_fuera_ubicacion'];
+    const empleado = {};
+    for (const c of CAMPOS) if (e.rows[0].j[c] !== undefined) empleado[c] = e.rows[0].j[c];
+    const checadas = await query(`
+      SELECT TO_CHAR(fecha,'YYYY-MM-DD') AS fecha,
+             TO_CHAR(hora_entrada,'HH24:MI:SS') AS hora_entrada, TO_CHAR(hora_salida,'HH24:MI:SS') AS hora_salida,
+             minutos_trabajados, minutos_retardo, notas,
+             lat_entrada, lng_entrada, lat_salida, lng_salida,
+             COALESCE(fuera_ubicacion_entr, FALSE) AS fuera_ubicacion_entr,
+             COALESCE(fuera_ubicacion_sal, FALSE) AS fuera_ubicacion_sal
+        FROM fac_reloj_checador WHERE empleado_id=$1 ORDER BY fecha`, [req.params.empleado_id]);
+    let ajustes = { rows: [] };
+    try {
+      ajustes = await query(`SELECT TO_CHAR(fecha,'YYYY-MM-DD') AS fecha, codigo, notas
+                               FROM fac_asistencia_ajustes WHERE empleado_id=$1 ORDER BY fecha`, [req.params.empleado_id]);
+    } catch (_) {}
+    res.json({ formato: 'checagm-historial', version: 1, origen: 'Sistema de facturación Grupo Management',
+               generado: new Date().toISOString(), empleado, checadas: checadas.rows, ajustes: ajustes.rows });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Migración idempotente: columna tolerancia_min en empleados (default 0)
 (async () => {
   try {
