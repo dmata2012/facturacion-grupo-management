@@ -24,7 +24,8 @@ router.use(verificarToken);
 
 // GET /api/checador/exportar-historial/:empleado_id — archivo para pasar a un
 // colaborador al sistema ChecaGM (RH multiempresa): sus datos, todas sus
-// checadas y sus incidencias. Solo lectura; no cambia nada aquí. Sin fotos.
+// checadas, sus incidencias y su expediente de vacaciones. Solo lectura; no
+// cambia nada aquí. Sin fotos.
 router.get('/exportar-historial/:empleado_id', requireRol('admin'), async (req, res) => {
   try {
     // to_jsonb deja fechas y horas como texto ('2026-01-31', '09:00:00'): sin corrimientos de zona
@@ -48,8 +49,39 @@ router.get('/exportar-historial/:empleado_id', requireRol('admin'), async (req, 
       ajustes = await query(`SELECT TO_CHAR(fecha,'YYYY-MM-DD') AS fecha, codigo, notas
                                FROM fac_asistencia_ajustes WHERE empleado_id=$1 ORDER BY fecha`, [req.params.empleado_id]);
     } catch (_) {}
-    res.json({ formato: 'checagm-historial', version: 1, origen: 'Sistema de facturación Grupo Management',
-               generado: new Date().toISOString(), empleado, checadas: checadas.rows, ajustes: ajustes.rows });
+    // Expediente de vacaciones: periodos por aniversario y solicitudes (vacaciones,
+    // permisos, incapacidades) con los días que cada una tomó de cada periodo.
+    // to_jsonb(s) porque algunas columnas (folio, ramo, visto bueno) llegaron por
+    // migraciones y no todas las bases las tienen.
+    let vacaciones = null;
+    try {
+      const per = await query(`SELECT num_periodo, dias_correspondientes, dias_tomados, notas
+                                 FROM fac_vacaciones_periodos WHERE empleado_id=$1 ORDER BY num_periodo`, [req.params.empleado_id]);
+      const sol = await query(`
+        SELECT to_jsonb(s) AS j, ua.nombre AS autorizado_por_nombre, uv.nombre AS vobo_por_nombre,
+               TO_CHAR(s.fecha_solicitud,'YYYY-MM-DD') AS f_sol, TO_CHAR(s.fecha_inicio,'YYYY-MM-DD') AS f_ini,
+               TO_CHAR(s.fecha_fin,'YYYY-MM-DD') AS f_fin, TO_CHAR(s.fecha_regreso,'YYYY-MM-DD') AS f_reg,
+               COALESCE((SELECT json_agg(json_build_object('num_periodo', p.num_periodo, 'dias', sp.dias_aplicados) ORDER BY p.num_periodo)
+                           FROM fac_vacaciones_solicitud_periodos sp JOIN fac_vacaciones_periodos p ON p.id = sp.periodo_id
+                          WHERE sp.solicitud_id = s.id), '[]') AS aplicado
+          FROM fac_vacaciones_solicitudes s
+          LEFT JOIN fac_usuarios ua ON ua.id = s.autorizado_por
+          LEFT JOIN fac_usuarios uv ON uv.id = s.vobo_por
+         WHERE s.empleado_id=$1 ORDER BY s.fecha_inicio, s.id`, [req.params.empleado_id]);
+      const CAMPOS_SOL = ['dias_solicitados', 'periodos_aplicados', 'observaciones', 'estatus', 'tipo', 'folio_imss',
+        'ramo_incapacidad', 'dias_imss', 'autorizado_en', 'nota_autorizacion', 'vobo_en', 'vobo_nota', 'creado_en'];
+      vacaciones = {
+        periodos: per.rows,
+        solicitudes: sol.rows.map(r => {
+          const o = { fecha_solicitud: r.f_sol, fecha_inicio: r.f_ini, fecha_fin: r.f_fin, fecha_regreso: r.f_reg,
+                      autorizado_por_nombre: r.autorizado_por_nombre, vobo_por_nombre: r.vobo_por_nombre, aplicado: r.aplicado };
+          for (const c of CAMPOS_SOL) if (r.j[c] !== undefined) o[c] = r.j[c];
+          return o;
+        })
+      };
+    } catch (_) {}
+    res.json({ formato: 'checagm-historial', version: 2, origen: 'Sistema de facturación Grupo Management',
+               generado: new Date().toISOString(), empleado, checadas: checadas.rows, ajustes: ajustes.rows, vacaciones });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

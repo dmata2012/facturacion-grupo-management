@@ -11121,7 +11121,7 @@ async function loadEmpleados() {
         <td>${e.puesto||'—'}</td><td>${e.departamento||'—'}</td>
         <td>${fmt(e.salario_base)}</td><td>${e.fecha_ingreso?fmtDate(e.fecha_ingreso):'—'}</td>
         <td style="white-space:nowrap">${canWrite()?`<button class="btn bo bsm" onclick="openEmpleado(${e.id})">✏️</button>`:''}
-          ${canAdmin()?`<button class="btn bo bsm" onclick="exportarHistorialChecaGM(${e.id})" title="Descargar sus datos, checadas e incidencias para pasarlo a ChecaGM">📤</button>`:''}
+          ${canAdmin()?`<button class="btn bo bsm" onclick="exportarHistorialChecaGM(${e.id})" title="Descargar sus datos, checadas, incidencias y vacaciones para pasarlo a ChecaGM">📤</button>`:''}
         </td>
       </tr>`).join('')}</tbody>
     </table></div>` : `<p class="empty">No hay empleados.</p>`;
