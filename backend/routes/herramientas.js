@@ -451,17 +451,27 @@ router.post('/finiquito', verHerramientas, async (req, res) => {
     ];
 
     const esLiquidacion = req.body.tipo === 'liquidacion';
+    // Los 20 días por año NO van en toda liquidación: proceden cuando el
+    // trabajador opta por la indemnización del art. 50 de la LFT —negativa a
+    // reinstalar, o rescisión imputable al patrón—. Incluirlos siempre
+    // inflaría el cálculo en los casos en que no aplican, así que se deciden
+    // aquí y no se dan por hecho. Por omisión se incluyen, que es como venía
+    // calculando antes.
+    const incluir20 = esLiquidacion && req.body.incluir_20_dias !== false;
     if (esLiquidacion) {
       const tope = redondea(cfg.salario_minimo * cfg.prima_antiguedad_tope_sm);
       const baseAnt = Math.min(sd, tope);
       const indem = redondea(cfg.indemnizacion_meses * 30 * sdi);
-      const veinte = redondea(cfg.dias_por_anio_despido * anios * sdi);
       const antig = redondea(cfg.prima_antiguedad_dias_por_anio * anios * baseAnt);
       partes.push(
         { concepto: `Indemnización ${cfg.indemnizacion_meses} meses (SDI $${sdi})`,
-          dias: cfg.indemnizacion_meses * 30, importe: indem },
-        { concepto: `${cfg.dias_por_anio_despido} días por año × ${anios} año(s) (SDI)`,
-          dias: cfg.dias_por_anio_despido * anios, importe: veinte },
+          dias: cfg.indemnizacion_meses * 30, importe: indem });
+      if (incluir20)
+        partes.push({
+          concepto: `${cfg.dias_por_anio_despido} días por año × ${anios} año(s) (SDI)`,
+          dias: cfg.dias_por_anio_despido * anios,
+          importe: redondea(cfg.dias_por_anio_despido * anios * sdi) });
+      partes.push(
         { concepto: `Prima de antigüedad ${cfg.prima_antiguedad_dias_por_anio} días × ${anios} año(s)`
                     + (sd > tope ? ` · topada a ${cfg.prima_antiguedad_tope_sm} salarios mínimos ($${tope})` : ''),
           dias: cfg.prima_antiguedad_dias_por_anio * anios, importe: antig });
@@ -477,6 +487,7 @@ router.post('/finiquito', verHerramientas, async (req, res) => {
       salario_diario: redondea(sd), salario_diario_integrado: sdi,
       factor_integracion: Math.round(factor * 10000) / 10000,
       dias_vacaciones_por_ley: diasVac,
+      incluye_20_dias: incluir20,
       partes, total,
       sello: sello(t, ['laboral'])
     });

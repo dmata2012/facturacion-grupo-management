@@ -1766,6 +1766,21 @@ function herrPanelFiniquito() {
       </div>
       <input type="hidden" id="fq-tipo" value="finiquito">
 
+      <!-- Solo para liquidación: los 20 días no proceden siempre -->
+      <div id="fq-op20" style="display:none;background:var(--bg-alt);border-radius:9px;
+           padding:9px 12px;margin-bottom:14px">
+        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12.5px">
+          <input type="checkbox" id="fq-20" checked onchange="herrFiniquito()" style="margin-top:2px">
+          <span>
+            <strong>Incluir 20 días por año</strong>
+            <span style="display:block;font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px">
+              Proceden cuando el trabajador opta por la indemnización del art. 50 de la LFT
+              (negativa a reinstalarlo, o rescisión imputable al patrón). En una liquidación
+              negociada sin ese supuesto, quítalos.</span>
+          </span>
+        </label>
+      </div>
+
       <div class="fg" style="gap:14px">
         <div class="fi">
           <label>Nombre de la persona <span style="color:var(--red)">*</span></label>
@@ -1820,6 +1835,8 @@ function herrPanelFiniquito() {
 function herrTipoFiniq(v) {
   $('fq-tipo').value = v;
   ['finiquito', 'liquidacion'].forEach(x => $('fq-tipo-' + x).classList.toggle('on', x === v));
+  // La casilla de los 20 días solo tiene sentido en una liquidación
+  $('fq-op20').style.display = v === 'liquidacion' ? '' : 'none';
   herrFiniquito();
 }
 
@@ -1885,6 +1902,7 @@ async function herrFiniquito() {
   };
   const vac = $('fq-vac').value;
   cuerpo.dias_vacaciones_pendientes = vac === '' ? 0 : (parseFloat(vac) || 0);
+  if (cuerpo.tipo === 'liquidacion') cuerpo.incluir_20_dias = $('fq-20').checked;
 
   const turno = (window._herrTurnoFq = (window._herrTurnoFq || 0) + 1);
   try {
@@ -1925,6 +1943,8 @@ async function herrFiniquito() {
       <div style="margin-top:9px;font-size:11px;color:var(--muted);line-height:1.5">
         Salario diario integrado ${fmt(d.salario_diario_integrado)} (factor ${d.factor_integracion}) ·
         Le tocan ${d.dias_vacaciones_por_ley} días de vacaciones por su antigüedad.
+        ${d.tipo === 'liquidacion' && !d.incluye_20_dias ? `<div style="margin-top:3px;color:#92400e">
+          <strong>Sin los 20 días por año</strong>, que no se incluyeron en este cálculo.</div>` : ''}
         <div style="margin-top:3px">Son importes <strong>brutos</strong>: el ISR del finiquito
         tiene su propio procedimiento y no está incluido aquí.</div>
       </div>
