@@ -47,6 +47,8 @@ const MODULOS_SEED = [
   { clave:'estadisticas', nombre:'Estadísticas',        icono:'📈', grupo:'Dirección',            orden:9  },
   { clave:'receptoras',   nombre:'Empresas Emisoras',   icono:'🏛', grupo:'Configuración',        orden:70 },
   { clave:'catalogo',     nombre:'Conceptos de Desglose',icono:'📂',grupo:'Configuración',        orden:71 },
+  { clave:'herramientas', nombre:'Herramientas de Cálculo', icono:'🧮', grupo:'Herramientas',    orden:75,
+    nota:'Calculadoras de apoyo: nómina bruto↔neto, asimilados, finiquito y utilidades. En Ver se usan; de Editar en adelante se pueden corregir las tablas de ISR, subsidio, IMSS y mínimos de ley.' },
   { clave:'usuarios',     nombre:'Usuarios y Permisos', icono:'🔒', grupo:'Administración',       orden:80 }
 ];
 
@@ -68,11 +70,13 @@ const PERFILES_SEED = [
 
   { clave:'capturista', nombre:'Capturista', color:'#0891b2', es_sistema:true,
     descripcion:'Captura facturas y apoya en Recursos Humanos.',
-    permisos: { facturas: E, clientes: E, empleados: E, vacaciones: C, gastos: C, dashboard: V, asistencia: V } },
+    permisos: { facturas: E, clientes: E, empleados: E, vacaciones: C, gastos: C, dashboard: V, asistencia: V,
+                herramientas: V } },
 
   { clave:'tesoreria', nombre:'Tesorería', color:'#059669', es_sistema:true,
     descripcion:'Maneja caja chica y bancos.',
-    permisos: { cajaChica: T, bancos: E, beneficiarios: E, vacaciones: C, gastos: E, dashboard: V } },
+    permisos: { cajaChica: T, bancos: E, beneficiarios: E, vacaciones: C, gastos: E, dashboard: V,
+                herramientas: V } },
 
   { clave:'tesoreria_consulta', nombre:'Tesorería (consulta)', color:'#0284c7', es_sistema:true,
     descripcion:'Consulta caja chica y bancos, sin poder modificar.',

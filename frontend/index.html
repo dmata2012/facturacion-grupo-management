@@ -738,6 +738,7 @@ canvas{max-height:230px}
   <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9.5 21v-6h5v6"/></symbol>
   <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2.5h8a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="3.5" rx="1"/><path d="M8.5 13h0M12 13h0M15.5 13h0M8.5 16.5h0M12 16.5h0M15.5 16.5h3"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.4 3 7.9 7.5 9 4.5-1.1 7.5-4.6 7.5-9V6z"/><path d="m9.3 12.2 1.9 1.9 3.6-3.8"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-1.5 1.5L21 9l-2 2-1.5-1.5L16 11z"/></symbol>
@@ -851,6 +852,16 @@ canvas{max-height:230px}
         </button>
         <div class="nav-group-items">
           <a href="#" onclick="nav('bancos')" id="nav-bancos"><span class="ni"><svg><use href="#i-bank"/></svg></span> Cuentas Bancarias</a>
+        </div>
+      </div>
+
+      <div class="nav-group" data-group="herramientas">
+        <button class="nav-group-toggle" onclick="toggleNavGroup('herramientas')">
+          <span class="nav-group-label"><span class="nav-group-icon"><svg><use href="#i-calc"/></svg></span> Herramientas</span>
+          <span class="chev"><svg><use href="#i-chevron"/></svg></span>
+        </button>
+        <div class="nav-group-items">
+          <a href="#" onclick="nav('herramientas')" id="nav-herramientas"><span class="ni"><svg><use href="#i-calc"/></svg></span> Herramientas de Cálculo</a>
         </div>
       </div>
 
@@ -1420,6 +1431,7 @@ function nav(page) {
     expedienteAsistencia:'Expediente de Asistencia',
     bonoPuntualidad:'Bono de Puntualidad',
     incidenciasNomina:'Incidencias para Nómina',
+    herramientas:'Herramientas de Cálculo',
     mensualDireccion:'Reporte Mensual',
     conciliacion:'Conciliación Microsip'
   };
@@ -1428,9 +1440,742 @@ function nav(page) {
   const pages = {
     dashboard, facturas, cobranza, estadoCuenta, clientes, receptoras, nomina, empleados, vacaciones, checador, cajaChica, reportes, estadisticas, usuarios, catalogo, bancos, gastos, misVacaciones, asistencia, concentrado, otrosIngresos,
     mensualDireccion, expedienteAsistencia, bonoPuntualidad, miAsistencia, conciliacion,
-    beneficiarios, incidenciasNomina
+    beneficiarios, incidenciasNomina, herramientas
   };
   if (pages[page]) pages[page]();
+}
+
+// ══ HERRAMIENTAS DE CÁLCULO ════════════════════════════════
+//
+// Calculadoras de apoyo. Lo que las hace confiables no es la aritmética --esa
+// es fácil-- sino que cada resultado diga de qué tablas salió y si alguien las
+// verificó. Una cifra de nómina sin ese dato es una cifra que nadie puede
+// defender tres meses después.
+
+const HERR_PERIODOS = [['mensual','Mensual'], ['quincenal','Quincenal'],
+                       ['semanal','Semanal'], ['diario','Diario']];
+
+function herrPuedeEditar() { return puede('herramientas', NIVEL.EDITAR) !== false; }
+
+async function herramientas() {
+  $('content').innerHTML = `
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">🧮 Herramientas de Cálculo</div>
+        <div class="page-sub">Nómina, asimilados, finiquito y utilidades</div>
+      </div>
+    </div>
+    <div id="herr-aviso"></div>
+    <div class="tabs">
+      <div class="tab active" onclick="showTab(this,'htab-nomina')">💵 Nómina bruto ↔ neto</div>
+      <div class="tab" onclick="showTab(this,'htab-asim')">📄 Asimilados</div>
+      <div class="tab" onclick="showTab(this,'htab-finiq')">🧾 Finiquito y liquidación</div>
+      <div class="tab" onclick="showTab(this,'htab-util')">🔧 Utilidades</div>
+      <div class="tab" onclick="showTab(this,'htab-tablas');cargarTablasHerr()">⚙ Tablas</div>
+    </div>
+
+    <div class="tab-panel active" id="htab-nomina">${herrPanelNomina('nom', 'Sueldos y salarios',
+      'Calcula el neto que recibe una persona a partir de su bruto, o al revés. Incluye ISR, subsidio al empleo y las cuotas del IMSS que le tocan al trabajador.')}</div>
+    <div class="tab-panel" id="htab-asim">${herrPanelNomina('asi', 'Asimilados a salarios',
+      'Misma tarifa de ISR que un asalariado, pero SIN subsidio al empleo y SIN cuotas del IMSS. Por eso con el mismo bruto el asimilado recibe más.')}</div>
+    <div class="tab-panel" id="htab-finiq">${herrPanelFiniquito()}</div>
+    <div class="tab-panel" id="htab-util">${herrPanelUtilidades()}</div>
+    <div class="tab-panel" id="htab-tablas"><div id="herr-tablas"><p class="empty">Cargando…</p></div></div>`;
+
+  herrCargarEmpleados();
+  herrAvisoTablas();
+}
+
+// El aviso vive arriba de todas las pestañas: aplica a cualquier cálculo.
+async function herrAvisoTablas() {
+  try {
+    const d = await api('/herramientas/tablas');
+    window._herrTablas = d;
+    const faltan = d.sin_verificar || [];
+    const el = $('herr-aviso');
+    if (!el) return;
+    el.innerHTML = faltan.length ? `
+      <div style="background:#fffbeb;border:2px solid #fde68a;border-radius:11px;
+           padding:12px 15px;margin-bottom:14px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
+        <div style="font-size:22px;line-height:1">⚠️</div>
+        <div style="flex:1;min-width:240px">
+          <div style="font-size:13px;font-weight:900;color:#92400e">
+            ${faltan.length} tabla(s) sin verificar</div>
+          <div style="font-size:12px;color:#78350f;line-height:1.55;margin-top:3px">
+            Las tarifas de ISR, el subsidio, la UMA y los salarios mínimos cambian cada año.
+            Las que trae el sistema son un punto de partida, no una fuente de verdad:
+            cotéjalas contra el DOF antes de pagar con ellas. Mientras no se verifiquen,
+            cada resultado sale marcado.</div>
+        </div>
+        ${herrPuedeEditar() ? `<button class="btn bo bsm"
+          onclick="document.querySelectorAll('.tabs .tab')[4].click()">⚙ Revisar tablas</button>` : ''}
+      </div>` : `
+      <div class="ibox ok" style="margin-bottom:14px;font-size:12.5px">
+        ✅ Tablas verificadas${d.tablas?.isr_mensual?.verificada_por
+          ? ' · ISR por ' + d.tablas.isr_mensual.verificada_por : ''}.</div>`;
+  } catch (e) { /* el aviso es informativo: si falla, las calculadoras siguen */ }
+}
+
+// Sello que acompaña a cada resultado: de qué tablas salió.
+function herrSello(s) {
+  if (!s) return '';
+  const vig = Object.entries(s.vigencias || {})
+    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(' · ');
+  return `<div style="margin-top:10px;font-size:10.5px;line-height:1.5;
+       color:${s.verificado ? 'var(--muted)' : '#92400e'};
+       background:${s.verificado ? 'var(--bg-alt)' : '#fffbeb'};
+       border-radius:7px;padding:6px 9px">
+    ${s.verificado ? '✅' : '⚠'} Calculado con ${vig}.
+    ${s.aviso ? `<strong>${s.aviso}</strong>` : ''}</div>`;
+}
+
+// ── Nómina y asimilados comparten panel: cambia qué se descuenta ──
+function herrPanelNomina(p, titulo, explica) {
+  const esNomina = p === 'nom';
+  return `
+    <div class="card">
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:12px">${explica}</div>
+      <div class="fg" style="gap:12px">
+        <div class="fi">
+          <label>¿Qué conoces?</label>
+          <select id="${p}-modo" onchange="herrCalc('${p}')">
+            <option value="bruto">El BRUTO · quiero saber el neto</option>
+            <option value="neto">El NETO · quiero saber el bruto</option>
+          </select>
+        </div>
+        <div class="fi">
+          <label>Monto <span style="color:var(--red)">*</span></label>
+          <div style="position:relative">
+            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);
+                  color:var(--muted);font-weight:800;font-size:16px;pointer-events:none">$</span>
+            <input type="text" inputmode="decimal" id="${p}-monto" placeholder="0.00"
+              oninput="ensureNum(this);herrCalc('${p}')"
+              style="padding-left:24px;font-size:17px;font-weight:800;text-align:right">
+          </div>
+        </div>
+        <div class="fi">
+          <label>Periodo</label>
+          <select id="${p}-periodo" onchange="herrCalc('${p}')">
+            ${HERR_PERIODOS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}
+          </select>
+        </div>
+        ${esNomina ? `
+        <div class="fi">
+          <label>SBC diario <span style="font-weight:400;color:var(--muted);font-size:10.5px">(opcional)</span></label>
+          <input type="text" inputmode="decimal" id="${p}-sbc" placeholder="se toma del sueldo"
+            oninput="ensureNum(this);herrCalc('${p}')">
+          <div style="font-size:10.5px;color:var(--muted);margin-top:3px">
+            Salario base de cotización. Si lo dejas vacío se usa el sueldo del periodo.</div>
+        </div>` : ''}
+        <div class="fi">
+          <label>Otras deducciones <span style="font-weight:400;color:var(--muted);font-size:10.5px">(préstamos, etc.)</span></label>
+          <input type="text" inputmode="decimal" id="${p}-otras" placeholder="0.00"
+            oninput="ensureNum(this);herrCalc('${p}')">
+        </div>
+        ${esNomina ? `
+        <div class="fi" style="display:flex;align-items:flex-end">
+          <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:700;font-size:12.5px">
+            <input type="checkbox" id="${p}-imss" checked onchange="herrCalc('${p}')"> Descontar IMSS
+          </label>
+        </div>` : ''}
+      </div>
+      <div id="${p}-out" style="margin-top:16px"><p class="empty">Captura un monto para calcular.</p></div>
+    </div>`;
+}
+
+async function herrCalc(p) {
+  const out = $(p + '-out');
+  if (!out) return;
+  const monto = parseFloat(($(p + '-monto') || {}).value) || 0;
+  if (!(monto > 0)) { out.innerHTML = '<p class="empty">Captura un monto para calcular.</p>'; return; }
+
+  const cuerpo = {
+    modo: $(p + '-modo').value,
+    monto,
+    periodo: $(p + '-periodo').value,
+    otras_deducciones: parseFloat(($(p + '-otras') || {}).value) || 0
+  };
+  if (p === 'nom') {
+    cuerpo.sbc_diario = parseFloat(($(p + '-sbc') || {}).value) || 0;
+    cuerpo.con_imss = $(p + '-imss').checked;
+  }
+  // Cada tecleo dispara un cálculo; si llegan desordenados, gana el último.
+  const turno = (window._herrTurno = (window._herrTurno || 0) + 1);
+  try {
+    const d = await api(p === 'nom' ? '/herramientas/nomina' : '/herramientas/asimilados',
+      { method: 'POST', body: JSON.stringify(cuerpo) });
+    if (turno !== window._herrTurno) return;
+    window['_herr_' + p] = d;
+    out.innerHTML = herrReciboHTML(d, p);
+  } catch (e) {
+    if (turno !== window._herrTurno) return;
+    out.innerHTML = `<p class="empty" style="color:var(--red)">${e.message}</p>`;
+  }
+}
+
+function herrReciboHTML(d, p) {
+  const fila = (et, v, c, fuerte) => `
+    <tr style="border-bottom:1px solid #f1f5f9">
+      <td style="padding:5px 8px;${fuerte ? 'font-weight:800' : ''}">${et}</td>
+      <td style="padding:5px 8px;text-align:right;white-space:nowrap;
+          font-weight:${fuerte ? '900' : '700'};color:${c || 'inherit'}">${fmt(v)}</td>
+    </tr>`;
+
+  const grande = (et, v, c, bg) => `
+    <div style="background:${bg};border-radius:11px;padding:12px 15px;text-align:center;flex:1;min-width:140px">
+      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:${c};opacity:.85">${et}</div>
+      <div style="font-size:23px;font-weight:900;color:${c};margin-top:2px">${fmt(v)}</div>
+    </div>`;
+
+  return `
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      ${grande('Bruto', d.bruto, '#334155', '#f1f5f9')}
+      ${grande('Deducciones', d.total_deducciones, '#991b1b', '#fee2e2')}
+      ${grande('Neto a recibir', d.neto, '#166534', '#dcfce7')}
+    </div>
+    ${d.modo === 'neto' ? `<div class="ibox" style="font-size:12px;margin-bottom:12px">
+      Para que reciba <strong>${fmt(d.buscado)}</strong> libres hay que pagarle
+      <strong>${fmt(d.bruto)}</strong> de bruto.</div>` : ''}
+
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+      <tbody>
+        ${fila('Ingreso bruto del periodo', d.bruto, '#334155', true)}
+        ${d.renglon ? `<tr style="border-bottom:1px solid #f1f5f9">
+          <td colspan="2" style="padding:3px 8px 6px;font-size:10.5px;color:var(--muted)">
+            Renglón de la tarifa: límite inferior ${fmt(d.renglon.li)} ·
+            cuota fija ${fmt(d.renglon.cuota)} · ${d.renglon.pct}% sobre el excedente de
+            ${fmt(d.renglon.excedente)} = ${fmt(d.renglon.marginal)}
+          </td></tr>` : ''}
+        ${fila('ISR según tarifa', -d.isr_tarifa, '#991b1b')}
+        ${d.subsidio > 0 ? fila('Subsidio para el empleo', d.subsidio, '#166534') : ''}
+        ${fila('ISR retenido', -d.isr_retenido, '#991b1b', true)}
+        ${d.subsidio_entregado > 0
+          ? fila('Subsidio a entregar (el subsidio supera al impuesto)', d.subsidio_entregado, '#166534', true) : ''}
+        ${d.imss && d.imss.length ? `
+          <tr><td colspan="2" style="padding:9px 8px 3px;font-size:10px;font-weight:800;
+              text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">
+              Cuotas IMSS del trabajador · SBC diario ${fmt(d.sbc_diario)}</td></tr>
+          ${d.imss.map(x => fila(
+            `<span style="color:var(--muted)">${x.nombre} · ${x.pct}%</span>`, -x.importe, '#991b1b')).join('')}
+          ${fila('Total IMSS', -d.imss_total, '#991b1b', true)}` : ''}
+        ${d.otras_deducciones > 0 ? fila('Otras deducciones', -d.otras_deducciones, '#991b1b') : ''}
+        <tr style="border-top:2px solid #cbd5e1;background:#f8fafc">
+          <td style="padding:8px;font-weight:900">NETO</td>
+          <td style="padding:8px;text-align:right;font-weight:900;font-size:16px;color:#166534">${fmt(d.neto)}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div style="margin-top:8px;font-size:11px;color:var(--muted)">
+      Tasa efectiva de ISR: <strong>${(d.isr_retenido / d.bruto * 100).toFixed(2)}%</strong> ·
+      Se descuenta <strong>${(d.total_deducciones / d.bruto * 100).toFixed(2)}%</strong> del bruto ·
+      Periodo de ${d.dias} días
+    </div>
+    <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.5">
+      El monto capturado se toma como <strong>ingreso gravable</strong>. Si la persona tiene
+      percepciones exentas (vales, fondo de ahorro, parte exenta de aguinaldo o prima),
+      réstalas antes de capturar.
+    </div>
+    ${herrSello(d.sello)}
+    <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn bo bsm" onclick="herrImprimir('${p}')">🖨 Imprimir</button>
+    </div>`;
+}
+
+// ── Finiquito ──
+function herrPanelFiniquito() {
+  const hoy = new Date().toISOString().slice(0, 10);
+  return `
+    <div class="card">
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:12px">
+        Elige al colaborador y sus datos se toman del expediente: fecha de ingreso, salario y
+        días de vacaciones pendientes. También puedes capturarlos a mano.
+      </div>
+      <div class="fg" style="gap:12px">
+        <div class="fi full">
+          <label>Colaborador <span style="font-weight:400;color:var(--muted);font-size:10.5px">(opcional)</span></label>
+          <select id="fq-emp" onchange="herrFiniqEmpleado()">
+            <option value="">— Capturar a mano —</option>
+          </select>
+        </div>
+        <div class="fi">
+          <label>Tipo de cálculo</label>
+          <select id="fq-tipo" onchange="herrFiniquito()">
+            <option value="finiquito">Finiquito (renuncia o término)</option>
+            <option value="liquidacion">Liquidación (despido injustificado)</option>
+          </select>
+        </div>
+        <div class="fi">
+          <label>Salario diario <span style="color:var(--red)">*</span></label>
+          <input type="text" inputmode="decimal" id="fq-salario" placeholder="0.00"
+            oninput="ensureNum(this);herrFiniquito()">
+        </div>
+        <div class="fi">
+          <label>Fecha de ingreso <span style="color:var(--red)">*</span></label>
+          <input type="date" id="fq-ingreso" onchange="herrFiniquito()">
+        </div>
+        <div class="fi">
+          <label>Fecha de baja <span style="color:var(--red)">*</span></label>
+          <input type="date" id="fq-baja" value="${hoy}" onchange="herrFiniquito()">
+        </div>
+        <div class="fi">
+          <label>Días de vacaciones pendientes</label>
+          <input type="text" inputmode="decimal" id="fq-vac" placeholder="0"
+            oninput="ensureNum(this);herrFiniquito()">
+        </div>
+      </div>
+      <div id="fq-out" style="margin-top:16px"><p class="empty">Captura los datos para calcular.</p></div>
+    </div>`;
+}
+
+async function herrCargarEmpleados() {
+  const sel = $('fq-emp');
+  if (!sel) return;
+  try {
+    const emps = await api('/nomina/empleados');
+    sel.innerHTML = '<option value="">— Capturar a mano —</option>'
+      + (emps || []).map(e => `<option value="${e.id}">${e.nombre}${
+          e.puesto ? ' · ' + e.puesto : ''}</option>`).join('');
+  } catch (e) { /* sin acceso a empleados se captura a mano */ }
+}
+
+function herrFiniqEmpleado() {
+  // Al elegir a alguien se limpia lo capturado: los datos buenos son los del
+  // expediente, y mezclarlos con lo que quedó escrito antes es como se paga mal.
+  const hay = !!$('fq-emp').value;
+  ['fq-salario', 'fq-ingreso', 'fq-vac'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    if (hay) el.value = '';
+    el.placeholder = hay ? 'del expediente' : (id === 'fq-ingreso' ? '' : '0.00');
+  });
+  herrFiniquito();
+}
+
+async function herrFiniquito() {
+  const out = $('fq-out');
+  if (!out) return;
+  const empId = $('fq-emp').value;
+  const baja = $('fq-baja').value;
+  const salario = parseFloat($('fq-salario').value) || 0;
+  const ingreso = $('fq-ingreso').value;
+  if (!baja || (!empId && (!(salario > 0) || !ingreso))) {
+    out.innerHTML = '<p class="empty">Captura los datos para calcular.</p>'; return;
+  }
+  const cuerpo = { tipo: $('fq-tipo').value, fecha_baja: baja };
+  if (empId) cuerpo.empleado_id = parseInt(empId);
+  if (salario > 0) cuerpo.salario_diario = salario;
+  if (ingreso) cuerpo.fecha_ingreso = ingreso;
+  const vac = $('fq-vac').value;
+  if (vac !== '') cuerpo.dias_vacaciones_pendientes = parseFloat(vac) || 0;
+
+  const turno = (window._herrTurnoFq = (window._herrTurnoFq || 0) + 1);
+  try {
+    const d = await api('/herramientas/finiquito', { method: 'POST', body: JSON.stringify(cuerpo) });
+    if (turno !== window._herrTurnoFq) return;
+    window._herr_fq = d;
+    out.innerHTML = `
+      <div style="background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;
+           border-radius:11px;padding:14px 17px;margin-bottom:14px">
+        <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;opacity:.9">
+          ${d.tipo === 'liquidacion' ? 'Liquidación' : 'Finiquito'}</div>
+        <div style="font-size:19px;font-weight:900;margin-top:2px">${d.nombre || 'Cálculo manual'}</div>
+        <div style="font-size:12px;opacity:.92;margin-top:4px">
+          ${fmtDate(d.fecha_ingreso)} al ${fmtDate(d.fecha_baja)} ·
+          ${d.anios} año(s) · ${d.dias_trabajados} días ·
+          salario diario ${fmt(d.salario_diario)}</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead><tr style="background:#f8fafc;border-bottom:1.5px solid #cbd5e1">
+          <th style="text-align:left;padding:6px 8px;font-weight:800">Concepto</th>
+          <th style="text-align:right;padding:6px 8px;font-weight:800;width:80px">Días</th>
+          <th style="text-align:right;padding:6px 8px;font-weight:800;width:120px">Importe</th>
+        </tr></thead>
+        <tbody>
+          ${d.partes.map(x => `<tr style="border-bottom:1px solid #f1f5f9">
+            <td style="padding:6px 8px">${x.concepto}</td>
+            <td style="padding:6px 8px;text-align:right;color:var(--muted)">${
+              x.dias == null ? '—' : (Math.round(x.dias * 100) / 100)}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:800">${fmt(x.importe)}</td>
+          </tr>`).join('')}
+          <tr style="border-top:2px solid #cbd5e1;background:#f0fdf4">
+            <td colspan="2" style="padding:9px 8px;font-weight:900">TOTAL</td>
+            <td style="padding:9px 8px;text-align:right;font-weight:900;font-size:16px;color:#166534">${fmt(d.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:9px;font-size:11px;color:var(--muted);line-height:1.5">
+        Salario diario integrado ${fmt(d.salario_diario_integrado)} (factor ${d.factor_integracion}) ·
+        Le tocan ${d.dias_vacaciones_por_ley} días de vacaciones por su antigüedad.
+        <div style="margin-top:3px">Son importes <strong>brutos</strong>: el ISR del finiquito
+        tiene su propio procedimiento y no está incluido aquí.</div>
+      </div>
+      ${herrSello(d.sello)}
+      <div style="margin-top:12px"><button class="btn bo bsm" onclick="herrImprimir('fq')">🖨 Imprimir</button></div>`;
+  } catch (e) {
+    if (turno !== window._herrTurnoFq) return;
+    out.innerHTML = `<p class="empty" style="color:var(--red)">${e.message}</p>`;
+  }
+}
+
+// ── Utilidades ──
+function herrPanelUtilidades() {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const fin = new Date(); fin.setMonth(fin.getMonth() + 1);
+  return `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px">
+      <div class="card">
+        <div style="font-size:14px;font-weight:900;margin-bottom:3px">🏦 Validar CLABE</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px">
+          Revisa el dígito verificador y dice de qué banco es.</div>
+        <input id="ut-clabe" placeholder="18 dígitos" inputmode="numeric" maxlength="23"
+          oninput="herrClabe()" style="font-family:Consolas,monospace;font-size:16px;letter-spacing:1px">
+        <div id="ut-clabe-out" style="margin-top:9px;font-size:12.5px;min-height:20px"></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:14px;font-weight:900;margin-bottom:3px">🪪 Validar RFC</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px">
+          Revisa la forma y el dígito verificador.</div>
+        <input id="ut-rfc" placeholder="XAXX010101000" maxlength="13"
+          oninput="this.value=this.value.toUpperCase();herrRfc()"
+          style="font-family:Consolas,monospace;font-size:16px;letter-spacing:1px;text-transform:uppercase">
+        <div id="ut-rfc-out" style="margin-top:9px;font-size:12.5px;min-height:20px"></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:14px;font-weight:900;margin-bottom:3px">📅 Días hábiles</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px">
+          Descuenta domingos y los festivos del art. 74 de la LFT.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+          <div style="flex:1;min-width:130px">
+            <label style="font-size:10.5px;font-weight:700;color:var(--gray-d);display:block">DESDE</label>
+            <input type="date" id="ut-desde" value="${hoy}" onchange="herrDias()"></div>
+          <div style="flex:1;min-width:130px">
+            <label style="font-size:10.5px;font-weight:700;color:var(--gray-d);display:block">HASTA</label>
+            <input type="date" id="ut-hasta" value="${fin.toISOString().slice(0,10)}" onchange="herrDias()"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;
+               font-weight:700;margin-top:9px">
+          <input type="checkbox" id="ut-sab" onchange="herrDias()"> Contar sábados como hábiles
+        </label>
+        <div id="ut-dias-out" style="margin-top:9px;font-size:12.5px;min-height:20px"></div>
+      </div>
+    </div>`;
+}
+
+// La CLABE se valida aquí mismo: el dígito verificador y el catálogo de bancos
+// ya viven en el navegador, y una ida al servidor por cada tecla no aporta nada.
+function herrClabe() {
+  const el = $('ut-clabe'), out = $('ut-clabe-out');
+  const d = bnDigitos(el.value);
+  el.value = bnClabeFmt(d);
+  if (!d) { out.innerHTML = ''; return; }
+  if (d.length < 18) {
+    out.innerHTML = `<span style="color:var(--muted)">Llevas ${d.length} de 18 dígitos.</span>`;
+    return;
+  }
+  const banco = bancoPorClave(d.slice(0, 3));
+  const ok = bnClabeCuadra(d);
+  out.innerHTML = `
+    <div style="background:${ok ? '#f0fdf4' : '#fef2f2'};border:1.5px solid ${ok ? '#bbf7d0' : '#fecaca'};
+         border-radius:9px;padding:9px 11px;line-height:1.6">
+      <div style="font-weight:900;color:${ok ? '#166534' : '#991b1b'}">
+        ${ok ? '✅ El dígito verificador cuadra' : '❌ El dígito verificador NO cuadra'}</div>
+      <div style="color:var(--dark)">Banco <strong>${banco ? banco[1] : 'no identificado (clave ' + d.slice(0,3) + ')'}</strong></div>
+      <div style="font-size:11px;color:var(--muted)">
+        Banco ${d.slice(0,3)} · plaza ${d.slice(3,6)} · cuenta ${d.slice(6,17)} · verificador ${d.slice(17)}</div>
+      ${ok ? '' : '<div style="font-size:11px;color:#991b1b;margin-top:3px">Revisa los dígitos: casi siempre es un número mal tecleado.</div>'}
+    </div>`;
+}
+
+async function herrRfc() {
+  const v = ($('ut-rfc').value || '').trim();
+  const out = $('ut-rfc-out');
+  if (v.length < 12) { out.innerHTML = v ? '<span style="color:var(--muted)">Faltan caracteres.</span>' : ''; return; }
+  try {
+    const d = await api(`/herramientas/rfc/${encodeURIComponent(v)}`);
+    const ok = d.valido;
+    out.innerHTML = `
+      <div style="background:${ok ? '#f0fdf4' : '#fef2f2'};border:1.5px solid ${ok ? '#bbf7d0' : '#fecaca'};
+           border-radius:9px;padding:9px 11px;line-height:1.6">
+        <div style="font-weight:900;color:${ok ? '#166534' : '#991b1b'}">
+          ${ok ? '✅ RFC bien formado' : '❌ ' + (d.motivo || 'Tiene problemas')}</div>
+        ${d.persona ? `<div>Persona <strong>${d.persona}</strong>${
+          d.fecha ? ' · fecha ' + fmtDate(d.fecha) : ''}</div>` : ''}
+        ${(d.avisos || []).map(a => `<div style="font-size:11.5px;color:#991b1b">⚠ ${a}</div>`).join('')}
+        <div style="font-size:10.5px;color:var(--muted);margin-top:3px">${d.nota || ''}</div>
+      </div>`;
+  } catch (e) { out.innerHTML = `<span style="color:var(--red)">${e.message}</span>`; }
+}
+
+async function herrDias() {
+  const out = $('ut-dias-out');
+  const desde = $('ut-desde').value, hasta = $('ut-hasta').value;
+  if (!desde || !hasta) { out.innerHTML = ''; return; }
+  try {
+    const d = await api(`/herramientas/dias-habiles?desde=${desde}&hasta=${hasta}&sabados=${$('ut-sab').checked}`);
+    out.innerHTML = `
+      <div style="display:flex;gap:9px;margin-bottom:8px">
+        <div style="flex:1;background:#dbeafe;border-radius:9px;padding:9px;text-align:center">
+          <div style="font-size:9.5px;font-weight:800;color:#1e40af;text-transform:uppercase">Hábiles</div>
+          <div style="font-size:22px;font-weight:900;color:#1e40af">${d.habiles}</div></div>
+        <div style="flex:1;background:#f1f5f9;border-radius:9px;padding:9px;text-align:center">
+          <div style="font-size:9.5px;font-weight:800;color:#475569;text-transform:uppercase">Naturales</div>
+          <div style="font-size:22px;font-weight:900;color:#475569">${d.naturales}</div></div>
+      </div>
+      ${d.festivos.length ? `<div style="font-size:11.5px;color:var(--muted);line-height:1.6">
+        <strong>Festivos en el rango:</strong><br>
+        ${d.festivos.map(f => `${fmtDate(f.fecha)} — ${f.nombre}`).join('<br>')}</div>`
+        : '<div style="font-size:11.5px;color:var(--muted)">Sin festivos de ley en el rango.</div>'}`;
+  } catch (e) { out.innerHTML = `<span style="color:var(--red)">${e.message}</span>`; }
+}
+
+// ── Tablas ──
+async function cargarTablasHerr() {
+  const cont = $('herr-tablas');
+  if (!cont) return;
+  try {
+    const d = await api('/herramientas/tablas');
+    window._herrTablas = d;
+    const t = d.tablas;
+    const editable = herrPuedeEditar();
+
+    const cabecera = (clave, titulo, nota) => {
+      const x = t[clave] || {};
+      return `<div style="display:flex;justify-content:space-between;align-items:flex-start;
+           gap:10px;flex-wrap:wrap;margin-bottom:9px">
+        <div style="flex:1;min-width:230px">
+          <div style="font-size:14px;font-weight:900">${titulo}</div>
+          <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px">${nota}</div>
+          <div style="font-size:11px;margin-top:4px">
+            Vigencia: <strong>${x.vigencia || 'sin indicar'}</strong> ·
+            ${x.verificada
+              ? `<span style="color:#166534;font-weight:800">✅ verificada${
+                  x.verificada_por ? ' por ' + x.verificada_por : ''}${
+                  x.verificada_en ? ' el ' + x.verificada_en : ''}</span>`
+              : '<span style="color:#92400e;font-weight:800">⚠ sin verificar</span>'}
+          </div>
+        </div>
+        ${editable ? `<div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn bo bsm" onclick="herrEditarTabla('${clave}')">✏ Editar</button>
+          ${x.verificada ? '' : `<button class="btn bsuc bsm" onclick="herrVerificarTabla('${clave}')">✓ Marcar verificada</button>`}
+        </div>` : ''}
+      </div>`;
+    };
+
+    const isr = t.isr_mensual || {};
+    const sub = t.subsidio_mensual || {};
+    const imss = t.imss_obrero || {};
+    const lab = t.laboral || {};
+
+    cont.innerHTML = `
+      <div class="ibox" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">
+        Estas tablas son las que usan todas las calculadoras. <strong>No vienen del SAT ni se
+        actualizan solas</strong>: cámbialas cuando cambien las tarifas y márcalas verificadas
+        para que los resultados dejen de salir con advertencia. Editar una tabla le quita la
+        verificación, para que un número mal tecleado no quede avalado.
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        ${cabecera('isr_mensual', '📊 Tarifa de ISR (mensual)',
+          'Art. 96 LISR / Anexo 8 de la RMF. Las tarifas de quincena, semana y día salen de prorratear esta por días.')}
+        <div class="tscroll" style="max-height:290px;overflow:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead style="position:sticky;top:0;background:#f8fafc">
+            <tr style="border-bottom:1.5px solid #cbd5e1">
+              <th style="text-align:right;padding:5px 8px;font-weight:800">Límite inferior</th>
+              <th style="text-align:right;padding:5px 8px;font-weight:800">Límite superior</th>
+              <th style="text-align:right;padding:5px 8px;font-weight:800">Cuota fija</th>
+              <th style="text-align:right;padding:5px 8px;font-weight:800">% excedente</th>
+            </tr></thead>
+          <tbody>${(isr.filas || []).map(f => `<tr style="border-bottom:1px solid #f1f5f9">
+            <td style="padding:4px 8px;text-align:right">${fmt(f.li)}</td>
+            <td style="padding:4px 8px;text-align:right">${f.ls == null ? 'en adelante' : fmt(f.ls)}</td>
+            <td style="padding:4px 8px;text-align:right">${fmt(f.cuota)}</td>
+            <td style="padding:4px 8px;text-align:right;font-weight:800">${f.pct}%</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        ${cabecera('subsidio_mensual', '🪙 Subsidio para el empleo (mensual)',
+          'Solo aplica a sueldos y salarios, nunca a asimilados. Cabe como una sola fila (monto único) o como varias (tabla por rangos).')}
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead><tr style="background:#f8fafc;border-bottom:1.5px solid #cbd5e1">
+            <th style="text-align:right;padding:5px 8px;font-weight:800">Desde</th>
+            <th style="text-align:right;padding:5px 8px;font-weight:800">Hasta</th>
+            <th style="text-align:right;padding:5px 8px;font-weight:800">Subsidio</th>
+          </tr></thead>
+          <tbody>${(sub.filas || []).map(f => `<tr style="border-bottom:1px solid #f1f5f9">
+            <td style="padding:4px 8px;text-align:right">${fmt(f.li)}</td>
+            <td style="padding:4px 8px;text-align:right">${f.ls == null ? 'en adelante' : fmt(f.ls)}</td>
+            <td style="padding:4px 8px;text-align:right;font-weight:800">${fmt(f.subsidio)}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px">
+        <div class="card">
+          ${cabecera('imss_obrero', '🏥 Cuotas IMSS del trabajador',
+            'Solo la parte que se le retiene a la persona. Las cuotas del patrón no entran aquí.')}
+          <div style="font-size:12px;margin-bottom:7px">UMA diaria: <strong>${fmt(imss.uma_diaria)}</strong></div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <tbody>${(imss.conceptos || []).map(c => `<tr style="border-bottom:1px solid #f1f5f9">
+              <td style="padding:4px 6px">${c.nombre}</td>
+              <td style="padding:4px 6px;text-align:right;font-weight:800;white-space:nowrap">${c.pct}%</td>
+              <td style="padding:4px 6px;text-align:right;font-size:10.5px;color:var(--muted);white-space:nowrap">${
+                c.sobre === 'excedente_3uma' ? 'sobre lo que pase de 3 UMA' : 'sobre el SBC'}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          ${cabecera('laboral', '⚖ Mínimos de ley',
+            'Lo que marca la LFT. Si por contrato das más aguinaldo o más prima, cámbialo aquí y todos los cálculos lo toman.')}
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <tbody>
+              ${[['Salario mínimo general', fmt(lab.salario_minimo)],
+                 ['Salario mínimo frontera', fmt(lab.salario_minimo_frontera)],
+                 ['Días de aguinaldo', lab.dias_aguinaldo],
+                 ['Prima vacacional', lab.prima_vacacional_pct + '%'],
+                 ['Prima de antigüedad', lab.prima_antiguedad_dias_por_anio + ' días por año'],
+                 ['Tope prima de antigüedad', lab.prima_antiguedad_tope_sm + ' salarios mínimos'],
+                 ['Indemnización por despido', lab.indemnizacion_meses + ' meses'],
+                 ['Días por año (despido)', lab.dias_por_anio_despido + ' días']
+                ].map(([k, v]) => `<tr style="border-bottom:1px solid #f1f5f9">
+                  <td style="padding:4px 6px">${k}</td>
+                  <td style="padding:4px 6px;text-align:right;font-weight:800">${v}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  } catch (e) {
+    cont.innerHTML = `<p class="empty" style="color:var(--red)">${e.message}</p>`;
+  }
+}
+
+// Se edita como JSON a propósito: son tablas de forma distinta entre sí, y un
+// formulario por cada una envejecería mal en cuanto cambie la ley. El texto se
+// valida antes de mandarlo, así que no se puede guardar algo que no parsea.
+function herrEditarTabla(clave) {
+  const t = (window._herrTablas || {}).tablas || {};
+  const x = { ...(t[clave] || {}) };
+  ['verificada', 'verificada_por', 'verificada_en', 'actualizado_por', 'actualizado_en', '_seed']
+    .forEach(k => delete x[k]);
+  $('modal-gt-cats-body').innerHTML = `
+    <div style="margin:-28px -28px 18px;padding:20px 26px;background:linear-gradient(135deg,#1e3a8a,#3b82f6);
+         color:#fff;border-radius:var(--r-lg) var(--r-lg) 0 0">
+      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;opacity:.9">Tabla de cálculo</div>
+      <div style="font-size:18px;font-weight:900;margin-top:3px">✏ ${clave.replace(/_/g, ' ')}</div>
+      <div style="font-size:12px;opacity:.9;margin-top:4px">
+        Al guardar, la tabla queda <strong>sin verificar</strong> hasta que alguien la revise.</div>
+    </div>
+    <div class="fi full">
+      <label>Contenido</label>
+      <textarea id="ht-json" rows="16" spellcheck="false"
+        style="font-family:Consolas,monospace;font-size:12px;line-height:1.5">${
+        JSON.stringify(x, null, 2).replace(/</g, '&lt;')}</textarea>
+      <div id="ht-err" style="font-size:11.5px;color:var(--red);margin-top:5px;min-height:16px"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn bo" onclick="closeModal('modal-gt-cats')">Cancelar</button>
+      <button class="btn bs" onclick="herrGuardarTabla('${clave}')">💾 Guardar</button>
+    </div>`;
+  openModal('modal-gt-cats');
+}
+
+async function herrGuardarTabla(clave) {
+  let valor;
+  try { valor = JSON.parse($('ht-json').value); }
+  catch (e) { $('ht-err').textContent = 'No se puede guardar: ' + e.message; return; }
+  try {
+    await api(`/herramientas/tablas/${clave}`, { method: 'PUT', body: JSON.stringify({ valor }) });
+    toast('Tabla guardada. Quedó sin verificar.');
+    closeModal('modal-gt-cats');
+    cargarTablasHerr(); herrAvisoTablas();
+  } catch (e) { $('ht-err').textContent = e.message; }
+}
+
+async function herrVerificarTabla(clave) {
+  if (!await confirm2('¿Confirmas que esta tabla coincide con lo publicado en el DOF?'
+      + String.fromCharCode(10) + String.fromCharCode(10)
+      + 'Tu nombre queda registrado como quien la verificó, y los cálculos'
+      + ' dejarán de salir con advertencia.')) return;
+  try {
+    await api(`/herramientas/tablas/${clave}/verificar`, { method: 'POST', body: JSON.stringify({}) });
+    toast('Tabla marcada como verificada.');
+    cargarTablasHerr(); herrAvisoTablas();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── Impresión ──
+function herrImprimir(p) {
+  const d = window['_herr_' + p];
+  if (!d) return toast('Primero haz un cálculo.', 'warn');
+  const esFq = p === 'fq';
+  const titulo = esFq ? (d.tipo === 'liquidacion' ? 'LIQUIDACIÓN' : 'FINIQUITO')
+       : (p === 'asi' ? 'CÁLCULO DE ASIMILADO A SALARIOS' : 'CÁLCULO DE NÓMINA');
+
+  const filas = esFq
+    ? d.partes.map(x => `<tr><td>${x.concepto}</td>
+        <td class="n">${x.dias == null ? '—' : Math.round(x.dias * 100) / 100}</td>
+        <td class="n">${fmt(x.importe)}</td></tr>`).join('')
+    : [['Ingreso bruto', d.bruto], ['ISR según tarifa', -d.isr_tarifa]]
+        .concat(d.subsidio > 0 ? [['Subsidio para el empleo', d.subsidio]] : [])
+        .concat([['ISR retenido', -d.isr_retenido]])
+        .concat((d.imss || []).map(x => [`IMSS · ${x.nombre} (${x.pct}%)`, -x.importe]))
+        .concat(d.otras_deducciones > 0 ? [['Otras deducciones', -d.otras_deducciones]] : [])
+        .map(([k, v]) => `<tr><td>${k}</td><td class="n"></td><td class="n">${fmt(v)}</td></tr>`).join('');
+
+  const w = window.open('', '_blank');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${titulo}</title>
+  <style>
+    @page { size: letter; margin: 14mm; }
+    body { font-family:'Segoe UI',Arial,sans-serif; font-size:11px; color:#111; margin:0 }
+    .enc { border-bottom:2.5px solid #111; padding-bottom:7px; margin-bottom:10px;
+           display:flex; justify-content:space-between; align-items:flex-start }
+    .t1 { font-size:15px; font-weight:900; letter-spacing:.3px }
+    .t2 { font-size:10px; color:#444; margin-top:2px }
+    .der { text-align:right; font-size:9px; color:#444 }
+    table { width:100%; border-collapse:collapse; margin-top:8px }
+    th { background:#f1f5f9; border-bottom:1px solid #94a3b8; padding:5px 7px;
+         text-align:left; font-size:9.5px; font-weight:800 }
+    td { border-bottom:.5px solid #e5e7eb; padding:5px 7px }
+    td.n, th.n { text-align:right; white-space:nowrap }
+    tr.tot td { background:#e2e8f0; font-weight:900; font-size:13px; border-top:1.5px solid #111 }
+    .aviso { margin-top:12px; border:1px dashed #b45309; color:#92400e; padding:6px 9px;
+             font-size:9.5px; border-radius:3px }
+    .pie { margin-top:16px; font-size:8.5px; color:#666; border-top:.5px solid #ccc; padding-top:5px }
+  </style></head><body>
+  <div class="enc">
+    <div>
+      <div class="t1">${titulo}</div>
+      <div class="t2">Grupo Management${esFq && d.nombre ? ' · ' + d.nombre : ''}${
+        esFq ? ` · ${fmtDate(d.fecha_ingreso)} al ${fmtDate(d.fecha_baja)} · ${d.anios} año(s)` : ''}</div>
+    </div>
+    <div class="der">Generado: ${new Date().toLocaleString('es-MX')}<br>
+      ${esFq ? `Salario diario ${fmt(d.salario_diario)} · SDI ${fmt(d.salario_diario_integrado)}`
+             : `Periodo ${d.periodo} (${d.dias} días)`}</div>
+  </div>
+  <table>
+    <thead><tr><th>Concepto</th><th class="n">Días</th><th class="n">Importe</th></tr></thead>
+    <tbody>${filas}
+      <tr class="tot"><td colspan="2">${esFq ? 'TOTAL' : 'NETO'}</td>
+        <td class="n">${fmt(esFq ? d.total : d.neto)}</td></tr>
+    </tbody>
+  </table>
+  ${esFq ? `<div class="pie">Importes brutos. El ISR del finiquito tiene su propio
+    procedimiento y no está incluido.</div>` : `<div class="pie">El monto se tomó como
+    ingreso gravable. Las percepciones exentas deben restarse antes.</div>`}
+  ${d.sello && !d.sello.verificado ? `<div class="aviso">⚠ ${d.sello.aviso}
+    Tablas usadas: ${Object.entries(d.sello.vigencias || {}).map(([k, v]) =>
+      k.replace(/_/g, ' ') + ' (' + v + ')').join(', ')}.</div>` : ''}
+  <div class="pie">Cálculo de apoyo generado por el Sistema de Facturación · Grupo Management.
+    No sustituye el cálculo oficial de nómina.</div>
+  <script>window.onload=()=>{window.print()}<\/script>
+  </body></html>`);
+  w.document.close();
 }
 
 // ══ GASTOS (CxP) / OPERACIÓN ═════════════════════════
