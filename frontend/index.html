@@ -368,6 +368,18 @@ tbody tr:hover td{background:#FAFBFF}
 /* ══ FORMS ════════════════════════════════════════════════════════ */
 .fg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .fg3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+/* Botonera de periodo: elegir quincena o mes es la decisión principal de la
+   calculadora, así que se ve como botones y no como un desplegable más. */
+.seg{display:flex;gap:5px;flex-wrap:wrap}
+.seg button{
+  flex:1;min-width:84px;padding:9px 10px;font-size:12.5px;font-weight:800;
+  border:2px solid var(--border);background:#fff;color:var(--muted);
+  border-radius:9px;cursor:pointer;transition:all .15s;line-height:1.2
+}
+.seg button:hover{border-color:#cbd5e1;color:var(--dark)}
+.seg button.on{background:var(--red);border-color:var(--red);color:#fff;
+  box-shadow:0 2px 8px rgba(196,30,58,.25)}
+.seg button small{display:block;font-size:9.5px;font-weight:600;opacity:.75;margin-top:1px}
 .fi{display:flex;flex-direction:column;gap:5px}
 .fi label{font-size:10.5px;font-weight:700;color:var(--gray-d);text-transform:uppercase;letter-spacing:.6px}
 .fi input,.fi select,.fi textarea{
@@ -532,7 +544,7 @@ tbody tr:hover td{background:#FAFBFF}
 .f-rot{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
 
 /* ══ TABS ═══════════════════════════════════════════════════════ */
-.tabs{display:flex;gap:0;border-bottom:2px solid var(--border);margin-bottom:18px}
+.tabs{display:flex;gap:0;flex-wrap:wrap;border-bottom:2px solid var(--border);margin-bottom:18px}
 .tab{
   padding:10px 20px;font-size:13px;font-weight:500;color:var(--muted);
   cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .18s
@@ -1452,7 +1464,9 @@ function nav(page) {
 // verificó. Una cifra de nómina sin ese dato es una cifra que nadie puede
 // defender tres meses después.
 
-const HERR_PERIODOS = [['mensual','Mensual'], ['quincenal','Quincenal'],
+// Quincenal primero porque es como se paga la nómina aquí, y porque el primero
+// de la lista es el que queda elegido al abrir la pantalla.
+const HERR_PERIODOS = [['quincenal','Quincenal'], ['mensual','Mensual'],
                        ['semanal','Semanal'], ['diario','Diario']];
 
 function herrPuedeEditar() { return puede('herramientas', NIVEL.EDITAR) !== false; }
@@ -1494,21 +1508,24 @@ async function herrAvisoTablas() {
     const faltan = d.sin_verificar || [];
     const el = $('herr-aviso');
     if (!el) return;
+    // Compacto a propósito: antes ocupaba media pantalla y empujaba la
+    // calculadora fuera de la vista. El detalle se abre si alguien lo pide.
     el.innerHTML = faltan.length ? `
-      <div style="background:#fffbeb;border:2px solid #fde68a;border-radius:11px;
-           padding:12px 15px;margin-bottom:14px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
-        <div style="font-size:22px;line-height:1">⚠️</div>
-        <div style="flex:1;min-width:240px">
-          <div style="font-size:13px;font-weight:900;color:#92400e">
-            ${faltan.length} tabla(s) sin verificar</div>
-          <div style="font-size:12px;color:#78350f;line-height:1.55;margin-top:3px">
-            Las tarifas de ISR, el subsidio, la UMA y los salarios mínimos cambian cada año.
-            Las que trae el sistema son un punto de partida, no una fuente de verdad:
-            cotéjalas contra el DOF antes de pagar con ellas. Mientras no se verifiquen,
-            cada resultado sale marcado.</div>
+      <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;
+           padding:8px 13px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <div style="flex:1;min-width:210px;font-size:12px;color:#92400e;line-height:1.45">
+          <strong>⚠ ${faltan.length} tabla(s) sin verificar.</strong>
+          Los resultados salen marcados.
+          <a href="#" onclick="event.preventDefault();$('herr-aviso-mas').style.display=''"
+             style="color:#92400e;font-weight:700;text-decoration:underline">por qué</a>
         </div>
         ${herrPuedeEditar() ? `<button class="btn bo bsm"
-          onclick="document.querySelectorAll('.tabs .tab')[4].click()">⚙ Revisar tablas</button>` : ''}
+          onclick="document.querySelectorAll('.tabs .tab')[4].click()">⚙ Revisar</button>` : ''}
+        <div id="herr-aviso-mas" style="display:none;flex:1 0 100%;font-size:11.5px;
+             color:#78350f;line-height:1.55;border-top:1px solid #fde68a;padding-top:7px">
+          Las tarifas de ISR, el subsidio, la UMA y los salarios mínimos cambian cada año.
+          Las que trae el sistema son un punto de partida, no una fuente de verdad:
+          cotéjalas contra el DOF antes de pagar con ellas.</div>
       </div>` : `
       <div class="ibox ok" style="margin-bottom:14px;font-size:12.5px">
         ✅ Tablas verificadas${d.tablas?.isr_mensual?.verificada_por
@@ -1534,53 +1551,97 @@ function herrPanelNomina(p, titulo, explica) {
   const esNomina = p === 'nom';
   return `
     <div class="card">
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:12px">${explica}</div>
-      <div class="fg" style="gap:12px">
-        <div class="fi">
-          <label>¿Qué conoces?</label>
-          <select id="${p}-modo" onchange="herrCalc('${p}')">
-            <option value="bruto">El BRUTO · quiero saber el neto</option>
-            <option value="neto">El NETO · quiero saber el bruto</option>
-          </select>
-        </div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:14px">${explica}</div>
+
+      <!-- Las dos decisiones que de verdad importan van arriba y como botones:
+           qué dato tienes, y de qué periodo. Antes el periodo era el tercer
+           desplegable de una pila de seis y quedaba fuera de la pantalla. -->
+      <label style="font-size:10.5px;font-weight:700;color:var(--gray-d);
+             text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:5px">
+        ¿Qué dato tienes?</label>
+      <div class="seg" style="margin-bottom:14px">
+        <button type="button" id="${p}-modo-bruto" class="on" onclick="herrModo('${p}','bruto')">
+          Sé el BRUTO<small>calcular el neto</small></button>
+        <button type="button" id="${p}-modo-neto" onclick="herrModo('${p}','neto')">
+          Sé el NETO<small>calcular el bruto</small></button>
+      </div>
+      <input type="hidden" id="${p}-modo" value="bruto">
+
+      <div class="fg" style="gap:14px;align-items:start">
         <div class="fi">
           <label>Monto <span style="color:var(--red)">*</span></label>
           <div style="position:relative">
-            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);
-                  color:var(--muted);font-weight:800;font-size:16px;pointer-events:none">$</span>
+            <span style="position:absolute;left:13px;top:50%;transform:translateY(-50%);
+                  color:var(--muted);font-weight:800;font-size:19px;pointer-events:none">$</span>
             <input type="text" inputmode="decimal" id="${p}-monto" placeholder="0.00"
               oninput="ensureNum(this);herrCalc('${p}')"
-              style="padding-left:24px;font-size:17px;font-weight:800;text-align:right">
+              style="padding:12px 12px 12px 28px;font-size:21px;font-weight:900;text-align:right">
           </div>
         </div>
         <div class="fi">
-          <label>Periodo</label>
-          <select id="${p}-periodo" onchange="herrCalc('${p}')">
-            ${HERR_PERIODOS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}
-          </select>
+          <label>¿De qué periodo es ese monto?</label>
+          <div class="seg" id="${p}-periodo-seg">
+            ${HERR_PERIODOS.map(([v, t], i) => `
+              <button type="button" id="${p}-per-${v}" class="${i === 0 ? 'on' : ''}"
+                onclick="herrPeriodo('${p}','${v}')">${t}</button>`).join('')}
+          </div>
+          <input type="hidden" id="${p}-periodo" value="${HERR_PERIODOS[0][0]}">
         </div>
-        ${esNomina ? `
-        <div class="fi">
-          <label>SBC diario <span style="font-weight:400;color:var(--muted);font-size:10.5px">(opcional)</span></label>
-          <input type="text" inputmode="decimal" id="${p}-sbc" placeholder="se toma del sueldo"
-            oninput="ensureNum(this);herrCalc('${p}')">
-          <div style="font-size:10.5px;color:var(--muted);margin-top:3px">
-            Salario base de cotización. Si lo dejas vacío se usa el sueldo del periodo.</div>
-        </div>` : ''}
-        <div class="fi">
-          <label>Otras deducciones <span style="font-weight:400;color:var(--muted);font-size:10.5px">(préstamos, etc.)</span></label>
-          <input type="text" inputmode="decimal" id="${p}-otras" placeholder="0.00"
-            oninput="ensureNum(this);herrCalc('${p}')">
-        </div>
-        ${esNomina ? `
-        <div class="fi" style="display:flex;align-items:flex-end">
-          <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:700;font-size:12.5px">
-            <input type="checkbox" id="${p}-imss" checked onchange="herrCalc('${p}')"> Descontar IMSS
-          </label>
-        </div>` : ''}
       </div>
+
+      <!-- Lo secundario se guarda: compite con lo anterior y casi nunca se toca -->
+      <button type="button" class="btn bo bsm" style="margin-top:12px"
+        onclick="herrAjustes('${p}')" id="${p}-ajustes-btn">⚙ Ajustes ▾</button>
+      <div id="${p}-ajustes" style="display:none;margin-top:10px;padding:12px 14px;
+           background:var(--bg-alt);border-radius:10px">
+        <div class="fg" style="gap:12px">
+          ${esNomina ? `
+          <div class="fi">
+            <label>SBC diario <span style="font-weight:400;color:var(--muted);font-size:10.5px">(opcional)</span></label>
+            <input type="text" inputmode="decimal" id="${p}-sbc" placeholder="se toma del sueldo"
+              oninput="ensureNum(this);herrCalc('${p}')">
+            <div style="font-size:10.5px;color:var(--muted);margin-top:3px">
+              Salario base de cotización. Vacío = el sueldo del periodo entre sus días.</div>
+          </div>` : ''}
+          <div class="fi">
+            <label>Otras deducciones <span style="font-weight:400;color:var(--muted);font-size:10.5px">(préstamos, etc.)</span></label>
+            <input type="text" inputmode="decimal" id="${p}-otras" placeholder="0.00"
+              oninput="ensureNum(this);herrCalc('${p}')">
+          </div>
+          ${esNomina ? `
+          <div class="fi full">
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;
+                   font-weight:700;font-size:12.5px;text-transform:none;letter-spacing:0">
+              <input type="checkbox" id="${p}-imss" checked onchange="herrCalc('${p}')">
+              Descontar cuotas del IMSS
+            </label>
+          </div>` : ''}
+        </div>
+      </div>
+
       <div id="${p}-out" style="margin-top:16px"><p class="empty">Captura un monto para calcular.</p></div>
     </div>`;
+}
+
+// Los botones guardan su valor en un input oculto, para que herrCalc siga
+// leyendo igual que antes y no haya dos formas de saber qué está elegido.
+function herrModo(p, v) {
+  $(p + '-modo').value = v;
+  ['bruto', 'neto'].forEach(x => $(`${p}-modo-${x}`).classList.toggle('on', x === v));
+  herrCalc(p);
+}
+
+function herrPeriodo(p, v) {
+  $(p + '-periodo').value = v;
+  HERR_PERIODOS.forEach(([x]) => $(`${p}-per-${x}`).classList.toggle('on', x === v));
+  herrCalc(p);
+}
+
+function herrAjustes(p) {
+  const d = $(p + '-ajustes'), b = $(p + '-ajustes-btn');
+  const abierto = d.style.display !== 'none';
+  d.style.display = abierto ? 'none' : '';
+  b.innerHTML = abierto ? '⚙ Ajustes ▾' : '⚙ Ajustes ▴';
 }
 
 async function herrCalc(p) {
@@ -1628,6 +1689,10 @@ function herrReciboHTML(d, p) {
     </div>`;
 
   return `
+    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;
+         color:var(--muted);margin-bottom:7px">
+      Cálculo ${({quincenal:'QUINCENAL', mensual:'MENSUAL', semanal:'SEMANAL', diario:'DIARIO'})[d.periodo] || d.periodo}
+      · ${d.dias} días</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
       ${grande('Bruto', d.bruto, '#334155', '#f1f5f9')}
       ${grande('Deducciones', d.total_deducciones, '#991b1b', '#fee2e2')}
