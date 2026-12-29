@@ -1496,7 +1496,6 @@ async function herramientas() {
     <div class="tab-panel" id="htab-util">${herrPanelUtilidades()}</div>
     <div class="tab-panel" id="htab-tablas"><div id="herr-tablas"><p class="empty">Cargando…</p></div></div>`;
 
-  herrCargarEmpleados();
   herrAvisoTablas();
 }
 
@@ -1751,29 +1750,59 @@ function herrPanelFiniquito() {
   const hoy = new Date().toISOString().slice(0, 10);
   return `
     <div class="card">
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:12px">
-        Elige al colaborador y sus datos se toman del expediente: fecha de ingreso, salario y
-        días de vacaciones pendientes. También puedes capturarlos a mano.
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:14px">
+        Para cualquier persona: no tiene que estar dada de alta en el sistema. Captura sus
+        datos y el cálculo sale con su nombre, listo para imprimir.
       </div>
-      <div class="fg" style="gap:12px">
-        <div class="fi full">
-          <label>Colaborador <span style="font-weight:400;color:var(--muted);font-size:10.5px">(opcional)</span></label>
-          <select id="fq-emp" onchange="herrFiniqEmpleado()">
-            <option value="">— Capturar a mano —</option>
-          </select>
+
+      <label style="font-size:10.5px;font-weight:700;color:var(--gray-d);
+             text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:5px">
+        ¿Qué vas a calcular?</label>
+      <div class="seg" style="margin-bottom:14px">
+        <button type="button" id="fq-tipo-finiquito" class="on" onclick="herrTipoFiniq('finiquito')">
+          Finiquito<small>renuncia o término de contrato</small></button>
+        <button type="button" id="fq-tipo-liquidacion" onclick="herrTipoFiniq('liquidacion')">
+          Liquidación<small>despido injustificado</small></button>
+      </div>
+      <input type="hidden" id="fq-tipo" value="finiquito">
+
+      <div class="fg" style="gap:14px">
+        <div class="fi">
+          <label>Nombre de la persona <span style="color:var(--red)">*</span></label>
+          <input id="fq-nombre" placeholder="Nombre completo" oninput="herrFiniquito()">
         </div>
         <div class="fi">
-          <label>Tipo de cálculo</label>
-          <select id="fq-tipo" onchange="herrFiniquito()">
-            <option value="finiquito">Finiquito (renuncia o término)</option>
-            <option value="liquidacion">Liquidación (despido injustificado)</option>
-          </select>
+          <label>Puesto <span style="font-weight:400;color:var(--muted);font-size:10.5px">(opcional)</span></label>
+          <input id="fq-puesto" placeholder="Para el documento impreso" oninput="herrFiniquito()">
         </div>
+
         <div class="fi">
-          <label>Salario diario <span style="color:var(--red)">*</span></label>
-          <input type="text" inputmode="decimal" id="fq-salario" placeholder="0.00"
+          <label>Salario <span style="color:var(--red)">*</span></label>
+          <div style="display:flex;gap:6px">
+            <div style="position:relative;flex:1">
+              <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);
+                    color:var(--muted);font-weight:800;pointer-events:none">$</span>
+              <input type="text" inputmode="decimal" id="fq-salario" placeholder="0.00"
+                oninput="ensureNum(this);herrFiniquito()"
+                style="padding-left:24px;font-weight:800;text-align:right">
+            </div>
+            <select id="fq-salario-base" onchange="herrFiniquito()" style="width:118px;flex:none">
+              <option value="diario">diario</option>
+              <option value="mensual">mensual</option>
+              <option value="quincenal">quincenal</option>
+            </select>
+          </div>
+          <div id="fq-salario-eq" style="font-size:10.5px;color:var(--muted);margin-top:3px"></div>
+        </div>
+
+        <div class="fi">
+          <label>Días de vacaciones pendientes</label>
+          <input type="text" inputmode="decimal" id="fq-vac" placeholder="0"
             oninput="ensureNum(this);herrFiniquito()">
+          <div id="fq-vac-pista" style="font-size:10.5px;color:var(--muted);margin-top:3px">
+            Los que no alcanzó a disfrutar.</div>
         </div>
+
         <div class="fi">
           <label>Fecha de ingreso <span style="color:var(--red)">*</span></label>
           <input type="date" id="fq-ingreso" onchange="herrFiniquito()">
@@ -1782,56 +1811,80 @@ function herrPanelFiniquito() {
           <label>Fecha de baja <span style="color:var(--red)">*</span></label>
           <input type="date" id="fq-baja" value="${hoy}" onchange="herrFiniquito()">
         </div>
-        <div class="fi">
-          <label>Días de vacaciones pendientes</label>
-          <input type="text" inputmode="decimal" id="fq-vac" placeholder="0"
-            oninput="ensureNum(this);herrFiniquito()">
-        </div>
       </div>
+
       <div id="fq-out" style="margin-top:16px"><p class="empty">Captura los datos para calcular.</p></div>
     </div>`;
 }
 
-async function herrCargarEmpleados() {
-  const sel = $('fq-emp');
-  if (!sel) return;
-  try {
-    const emps = await api('/nomina/empleados');
-    sel.innerHTML = '<option value="">— Capturar a mano —</option>'
-      + (emps || []).map(e => `<option value="${e.id}">${e.nombre}${
-          e.puesto ? ' · ' + e.puesto : ''}</option>`).join('');
-  } catch (e) { /* sin acceso a empleados se captura a mano */ }
+function herrTipoFiniq(v) {
+  $('fq-tipo').value = v;
+  ['finiquito', 'liquidacion'].forEach(x => $('fq-tipo-' + x).classList.toggle('on', x === v));
+  herrFiniquito();
 }
 
-function herrFiniqEmpleado() {
-  // Al elegir a alguien se limpia lo capturado: los datos buenos son los del
-  // expediente, y mezclarlos con lo que quedó escrito antes es como se paga mal.
-  const hay = !!$('fq-emp').value;
-  ['fq-salario', 'fq-ingreso', 'fq-vac'].forEach(id => {
-    const el = $(id);
-    if (!el) return;
-    if (hay) el.value = '';
-    el.placeholder = hay ? 'del expediente' : (id === 'fq-ingreso' ? '' : '0.00');
-  });
-  herrFiniquito();
+// Días de vacaciones que da la LFT según los años cumplidos. Es una PISTA
+// junto al campo, no un valor que se escriba solo: cuántos días quedan
+// pendientes es un hecho del expediente, no algo que se pueda deducir.
+function herrDiasVacLFT(anios) {
+  if (anios <= 0)  return 0;
+  if (anios === 1) return 12;
+  if (anios === 2) return 14;
+  if (anios === 3) return 16;
+  if (anios === 4) return 18;
+  if (anios === 5) return 20;
+  if (anios <= 10) return 22;
+  if (anios <= 15) return 24;
+  if (anios <= 20) return 26;
+  if (anios <= 25) return 28;
+  if (anios <= 30) return 30;
+  return 32;
 }
 
 async function herrFiniquito() {
   const out = $('fq-out');
   if (!out) return;
-  const empId = $('fq-emp').value;
   const baja = $('fq-baja').value;
-  const salario = parseFloat($('fq-salario').value) || 0;
   const ingreso = $('fq-ingreso').value;
-  if (!baja || (!empId && (!(salario > 0) || !ingreso))) {
-    out.innerHTML = '<p class="empty">Captura los datos para calcular.</p>'; return;
+  const capturado = parseFloat($('fq-salario').value) || 0;
+
+  // El salario se puede capturar diario, quincenal o mensual: casi nadie sabe
+  // de memoria el diario, y dividirlo mal es la forma más fácil de que todo el
+  // finiquito salga mal. El cálculo siempre va en diario.
+  const base = $('fq-salario-base').value;
+  const entre = base === 'mensual' ? 30 : base === 'quincenal' ? 15 : 1;
+  const salario = capturado > 0 ? Math.round((capturado / entre) * 100) / 100 : 0;
+  const eq = $('fq-salario-eq');
+  if (eq) eq.innerHTML = salario > 0
+    ? `Diario <strong>${fmt(salario)}</strong> · mensual ${fmt(salario * 30)}`
+    : '';
+
+  // Pista de los días que da la ley por su antigüedad
+  const pista = $('fq-vac-pista');
+  if (pista && ingreso && baja && baja >= ingreso) {
+    const anios = Math.floor((new Date(baja + 'T12:00:00') - new Date(ingreso + 'T12:00:00'))
+                             / 86400000 / 365);
+    pista.innerHTML = anios > 0
+      ? `Los que no alcanzó a disfrutar. Con ${anios} año(s) cumplidos, la ley le da
+         <strong>${herrDiasVacLFT(anios)} días</strong> por año.`
+      : 'Los que no alcanzó a disfrutar. Todavía no cumple un año.';
   }
-  const cuerpo = { tipo: $('fq-tipo').value, fecha_baja: baja };
-  if (empId) cuerpo.empleado_id = parseInt(empId);
-  if (salario > 0) cuerpo.salario_diario = salario;
-  if (ingreso) cuerpo.fecha_ingreso = ingreso;
+
+  if (!baja || !ingreso || !(salario > 0)) {
+    out.innerHTML = '<p class="empty">Captura nombre, salario y las dos fechas para calcular.</p>';
+    return;
+  }
+
+  const cuerpo = {
+    tipo: $('fq-tipo').value,
+    nombre: ($('fq-nombre').value || '').trim() || null,
+    puesto: ($('fq-puesto').value || '').trim() || null,
+    fecha_baja: baja,
+    fecha_ingreso: ingreso,
+    salario_diario: salario
+  };
   const vac = $('fq-vac').value;
-  if (vac !== '') cuerpo.dias_vacaciones_pendientes = parseFloat(vac) || 0;
+  cuerpo.dias_vacaciones_pendientes = vac === '' ? 0 : (parseFloat(vac) || 0);
 
   const turno = (window._herrTurnoFq = (window._herrTurnoFq || 0) + 1);
   try {
@@ -1843,7 +1896,8 @@ async function herrFiniquito() {
            border-radius:11px;padding:14px 17px;margin-bottom:14px">
         <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;opacity:.9">
           ${d.tipo === 'liquidacion' ? 'Liquidación' : 'Finiquito'}</div>
-        <div style="font-size:19px;font-weight:900;margin-top:2px">${d.nombre || 'Cálculo manual'}</div>
+        <div style="font-size:19px;font-weight:900;margin-top:2px">${
+          d.nombre || '<span style="opacity:.7">Sin nombre</span>'}</div>
         <div style="font-size:12px;opacity:.92;margin-top:4px">
           ${fmtDate(d.fecha_ingreso)} al ${fmtDate(d.fecha_baja)} ·
           ${d.anios} año(s) · ${d.dias_trabajados} días ·

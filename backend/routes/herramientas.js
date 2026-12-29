@@ -392,7 +392,10 @@ router.post('/finiquito', verHerramientas, async (req, res) => {
     const cfg = t.laboral || TABLAS_SEED.laboral;
 
     let { salario_diario, fecha_ingreso, fecha_baja, dias_vacaciones_pendientes } = req.body;
-    let nombre = req.body.nombre || null, puesto = null;
+    // El finiquito casi siempre se calcula para quien YA no esta en la
+    // plantilla, o para alguien con quien se esta negociando: por eso los datos
+    // se capturan y el colaborador es opcional, no al reves.
+    let nombre = req.body.nombre || null, puesto = req.body.puesto || null;
 
     // Si viene un colaborador, sus datos mandan sobre lo capturado a mano: el
     // expediente es la fuente, y recapturar es la forma más fácil de pagar mal.
